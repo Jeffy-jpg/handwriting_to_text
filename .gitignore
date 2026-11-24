@@ -1,0 +1,8 @@
+models/
+*.safetensors
+*.bin
+*.pt
+*.pth
+__pycache__/
+*.pyc
+.venv/
