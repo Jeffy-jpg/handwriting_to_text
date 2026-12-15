@@ -11,7 +11,7 @@ import torch
 from PIL import Image, ImageOps
 from transformers import TrOCRProcessor, VisionEncoderDecoderModel
 
-ImageInput = Union[str, Path, Image.Image, np.ndarray]
+ImageInput = Union[str, bytes, Path, Image.Image, np.ndarray]
 Box = Tuple[int, int, int, int]
 
 @dataclass
@@ -137,6 +137,7 @@ class HandwritingOCR:
         self.model.to(self.device)
         self.model.eval()
         self.use_amp = self.device.startswith('cuda')
+        print(f'[HandwritingOCR] device={self.device}, amp={self.use_amp}')##
 
     def crop_lines(self, pil_image: Image.Image) -> Tuple[List[Box], List[Image.Image]]:
         boxes = self.line_segmenter(pil_image)
