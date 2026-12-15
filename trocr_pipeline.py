@@ -38,29 +38,94 @@ def to_rgb_pil(image: ImageInput) -> Image.Image:
     pil_img = ImageOps.exif_transpose(pil_img)
     return pil_img.convert('RGB')
 
+def merge_and_suppress_box(boxes: List[Box], img_w: int) -> List[Box]:
+    if not boxes:
+        return[]
+
+    #Group boxes belonging to same line
+    boxes = sorted(boxes, key=lambda b: ((b[1] + b[3]) / 2.0, b[0]))
+    rows: List[List[Box]] = []
+    for box in boxes:
+        cy = (box[1] + box[3]) / 2.0
+        bh = box[3] - box[1]
+        placed = False
+        for row in rows:
+            row_cy = sum((b[1] + b[3]) / 2.0 for b in row) / len(row)
+            row_h = max(b[3] - b[1] for b in row)
+            if abs(cy-row_cy) <= max(25.0, min (bh, row_h) * 0.45):
+                row.append(box)
+                placed = True
+                break
+        if not placed:
+            rows.append([box])
+
+    #merge split fragments in each row
+    max_word_gap = max(120, img_w // 12)
+    merged_all: List[Box] = []
+    for row in rows:
+        row.sort(key=lambda b: b[0])
+        cur = row[0]
+        for nxt in row[1:]:
+            gap = nxt[0] - cur[2]
+            if gap <= max_word_gap:
+                cur=(
+                    min(cur[0], nxt[0]),
+                    min(cur[1], nxt[1]),
+                    min(cur[2], nxt[2]),
+                    min(cur[3], nxt[3]),
+                )
+            else:
+                merged_all.append(cur)
+                cur = nxt
+        merged_all.append(cur)
+
+    #supress smaller boxes that intersect with larger ones
+    cleaned: List[Box] = []
+    for i, a in enumerate(merged_all):
+        area_a = max(1, (a[2] - a[0]) * (a[3] - a[1]))
+        swallowed = False
+        for j, b in enumerate(merged_all):
+            if i == j:
+                continue
+            area_b = max(1, (b[2] - b[0]) * (b[3] - b[1]))
+            if area_b <= area_a:
+                continue
+            ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+            ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+            if ix2 > ix1 and iy2 > iy1:
+                inter = (ix2 - ix1) * (iy2  - iy1)
+                if inter / area_a >= 0.5:
+                    swallowed = True
+                    break
+        if not swallowed:
+            cleaned.append(a)
+
+    cleaned.sort(key=lambda b: ((b[1] + b[3]) / 2.0, b[0]))
+    return cleaned
+
 def segment_lines_opencv(
     pil_image: Image.Image,
-    pad_x: int = 8,
-    pad_y: int = 4,
-    min_line_height: int = 12,
-    min_line_width: int = 25,
+    pad_x: int = 12,
+    pad_y: int = 8,
+    min_line_height: int = 28,
+    min_line_width: int = 80,
 )-> List[Box]:
     rgb = np.array(pil_image)
     h, w, _ = rgb.shape
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
 
-    blurred = cv2.GaussianBlur(gray, (3, 3), 0)
+    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
     binary = cv2.adaptiveThreshold(
         blurred,
         255,
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
         cv2.THRESH_BINARY_INV,
-        blockSize=25,
-        C=15,
+        blockSize=35,
+        C=18,
     )
 
-    kernel_w = max(15, w // 35)
-    kernel_h = max(2, h // 250)
+    kernel_w = max(25, w // 22)
+    kernel_h = max(2, h // 400)
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kernel_w, kernel_h))
     dilated = cv2.dilate(binary, kernel, iterations=1)
 
@@ -80,28 +145,7 @@ def segment_lines_opencv(
     if not raw_boxes:
         return [(0, 0, w, h)]
 
-    raw_boxes.sort(key=lambda b: ((b[1] + b[3]) // 2, b[0]))
-    sorted_boxes: List[Box] = []
-    row_group: List[Box] = []
-    row_center_y: Optional[float] = None
-
-    for box in raw_boxes:
-        cy = (box[1] + box[3]) / 2.0
-        box_h = box[3] - box[1]
-        if row_center_y is None or abs(cy - row_center_y) <= max(10.0, box_h * 0.5):
-            row_group.append(box)
-            row_center_y = sum((b[1] + b[3]) / 2.0 for b in row_group) / len(row_group)
-        else:
-            row_group.sort(key=lambda b: b[0])
-            sorted_boxes.extend(row_group)
-            row_group = [box]
-            row_center_y = cy
-
-    if row_group:
-        row_group.sort(key=lambda b: b[0])
-        sorted_boxes.extend(row_group)
-
-    return sorted_boxes
+    return merge_and_suppress_box(raw_boxes, img_w=w)
 
 def stitch_lines_to_paragraph(lines: Sequence[str]) -> str:
     cleaned = [line.strip() for line in lines if line and line.strip()]
