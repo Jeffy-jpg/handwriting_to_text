@@ -1,0 +1,14 @@
+﻿models/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.pyc
+__pycache__/
+.venv/
+#local test runner & sample images, and one-off model downloader
+test_trocr.py
+download_model.py
+*.png
+*.jpg
+*.jpeg
