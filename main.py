@@ -4,6 +4,9 @@ from tkinter import *
 import cv2
 from PIL import Image as PILImage
 from tkinter import filedialog, messagebox
+import threading
+from trocr_pipeline import HandwritingOCR
+MODEL_DIR = #model directory
 
 class App (ctk.CTk):
 
@@ -40,15 +43,47 @@ class App (ctk.CTk):
         image = self.captured_image
         if image is None:
             return
-        text = self.SendToModel(image)
-        self.ShowText(text)
-        self.SetDefault()
-        print("Picture Successfully Uploaded") 
+        if self.ocr is None:
+            msg = self.ocr_error or "The model is still loading, try again in a few seconds."
+            messagebox.showerror("Model not ready", msg)
+            return
+        self.ShowText("Processing...")
+        self.left_btn.configure(state="disabled")
+        self.right_btn.configure(state="disabled")
+        self.result = None
+        threading.Thread(target=self.PredictWorker, args=(image,), daemon=True).start()
+        self.after(100, self.CheckResult) 
 
-    def SendToModel(self, image):
-        #TODO upload to model
-        return ""
+    def LoadModel(self):
+        threading.Thread(target=self.LoadWorker, daemon=True).start()
+
+    def LoadWorker(self):
+        try:
+            self.ocr = HandwritingOCR(MODEL_DIR)
+            print("OCR model loaded")
+        except Exception as e:
+            self.ocr_error = str(e)
+            print("OCR load failed:", e)
     
+    def PredictWorker(self, image):
+        try:
+            self.result = ("ok", self.ocr.predict_paragraph(image))
+        except Exception as e:
+            self.result = ("err", str(e))
+
+    def CheckResult(self):
+        if self.result is None:                 # still running, check again shortly
+            self.after(100, self.CheckResult)
+            return
+        kind, value = self.result
+        self.left_btn.configure(state="normal")
+        self.right_btn.configure(state="normal")
+        if kind == "err":
+            messagebox.showerror("Model error", value)
+            self.ShowText("")
+        else:
+            self.ShowText(value)
+        self.SetDefault()
     def Capture(self):
         if self.current_frame is None:
             messagebox.showerror("Camera error", "No camera feed available.")
