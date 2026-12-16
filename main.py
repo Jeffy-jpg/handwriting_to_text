@@ -84,6 +84,7 @@ class App (ctk.CTk):
         else:
             self.ShowText(value)
         self.SetDefault()
+
     def Capture(self):
         if self.current_frame is None:
             messagebox.showerror("Camera error", "No camera feed available.")
@@ -143,11 +144,6 @@ class App (ctk.CTk):
         if self.feed_job is not None:
             self.after_cancel(self.feed_job)
             self.feed_job = None
-
-    def ResumeFeed(self):
-        if self.cam is not None and not self.feed_running:
-            self.feed_running = True
-            self.UpdateFeed()
 
     def ShowImage(self, pil_img):
         s = self.cam_display_frame._get_widget_scaling()      # Windows display scaling
@@ -212,6 +208,10 @@ class App (ctk.CTk):
         self.cam_label = ctk.CTkLabel(self.cam_display_frame, text="")
         self.cam_label.pack(expand=True, fill="both")
 
+        self.ocr = None
+        self.ocr_error = None
+        self.result = None
+
         #---Button Frame
         self.cam_btn_frame = ctk.CTkFrame(self.top, corner_radius= 0,
                                           fg_color="transparent")
@@ -255,6 +255,7 @@ class App (ctk.CTk):
         self.copy_btn=ctk.CTkButton(self.btn_frame, text = "Copy Text", font=("arial", 20, "bold"),
                                     command = self.CopyText)
         self.copy_btn.pack(pady=10, ipadx = 10, ipady = 10)
+        self.LoadModel()
         self.StartCamera()
         self.protocol("WM_DELETE_WINDOW", self.OnClose)
         
