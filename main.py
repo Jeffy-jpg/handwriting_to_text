@@ -6,7 +6,10 @@ from PIL import Image as PILImage
 from tkinter import filedialog, messagebox
 import threading
 from trocr_pipeline import HandwritingOCR
-MODEL_DIR = #model directory
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_DIR = BASE_DIR / "models" / "trocr-base-handwritten"
 
 class App (ctk.CTk):
 
@@ -175,6 +178,8 @@ class App (ctk.CTk):
         self.current_frame = None  
         self.feed_running = False
         self.feed_job = None
+        self.ocr = None
+        self.ocr_error = None
 
         self.title("Text Converter")
         self.geometry("1000x800")
@@ -257,6 +262,7 @@ class App (ctk.CTk):
         self.copy_btn.pack(pady=10, ipadx = 10, ipady = 10)
         self.StartCamera()
         self.protocol("WM_DELETE_WINDOW", self.OnClose)
+        self.LoadModel()
         
 app = App()
 app.mainloop()       
