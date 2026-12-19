@@ -103,6 +103,35 @@ def merge_and_suppress_box(boxes: List[Box], img_w: int) -> List[Box]:
     cleaned.sort(key=lambda b: ((b[1] + b[3]) / 2.0, b[0]))
     return cleaned
 
+def is_plausible_line_box(
+        binary: Box,
+        box: Box,
+        img_w: int,
+        min_ink_ratio: float = 0.015,
+        min_aspect_ratio: float = 2.0,
+        min_vert_span_ratio: float = 0.35,
+) -> bool:
+    x1, y1, x2, y2 = box
+    bw = x2 - x1
+    bh = y2 - y1
+    if bw <= 0 or bh <= 0:
+        return False
+
+    #reject non-line blobs on page unless nearly full-width
+    aspect = bw / float (bh)
+    if aspect < min_aspect_ratio and bw < img_w * 0.75:
+        return False
+
+    crop = binary[y1:y2, x1:x2]
+    if crop.size == 0:
+        return False
+
+    min_ink_ratio = float(np.count_nonzero(crop)) / float(crop.size)
+    if min_ink_ratio < min_ink_ratio:
+        return False
+
+    return True
+
 def segment_lines_opencv(
     pil_image: Image.Image,
     pad_x: int = 12,
@@ -145,7 +174,14 @@ def segment_lines_opencv(
     if not raw_boxes:
         return [(0, 0, w, h)]
     print('DEBUG raw_boxes:', raw_boxes)## debug
-    return merge_and_suppress_box(raw_boxes, img_w=w)
+    binder_w = int(w * 0.04)
+    binary[:, :binder_w] = 0
+
+    merged = [
+        b for b in merge_and_suppress_box(raw_boxes, img_w=w)
+        if is_plausible_line_box(binary, b, img_w=w)
+    ]
+    return merged or [(0, 0, w, h)]
 
 def stitch_lines_to_paragraph(lines: Sequence[str]) -> str:
     cleaned = [line.strip() for line in lines if line and line.strip()]
@@ -267,5 +303,4 @@ class HandwritingOCR:
                 (0, 0, 255),
                 2,
             )
-
         cv2.imwrite(out_path, vis)
