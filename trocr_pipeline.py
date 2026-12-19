@@ -176,7 +176,7 @@ class HandwritingOCR:
         self.max_new_tokens = max_new_tokens
         self.line_segmenter = line_segmenter
 
-        self.processor = TrOCRProcessor.from_pretrained(self.model_dir, use_fast=True)
+        self.processor = TrOCRProcessor.from_pretrained(self.model_dir, backend ='torchvision')
         self.model = VisionEncoderDecoderModel.from_pretrained(self.model_dir)
         self.model.to(self.device)
         self.model.eval()
