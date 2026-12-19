@@ -126,9 +126,27 @@ def is_plausible_line_box(
     if crop.size == 0:
         return False
 
-    min_ink_ratio = float(np.count_nonzero(crop)) / float(crop.size)
-    if min_ink_ratio < min_ink_ratio:
+    ink_ratio = float(np.count_nonzero(crop)) / float(crop.size)
+    if ink_ratio < min_ink_ratio:
         return False
+
+    row_counts = np.count_nonzero(crop > 0, axis=1)
+    active_rows = int(np.count_nonzero(row_counts))
+    if (active_rows / float(bh)) < min_vert_span_ratio:
+        return False
+
+    if active_rows <= 6 and (row_counts.max() / float(bw)) >= 0.70:
+        return False
+
+    max_row = row_counts.max() / float(bw)
+    if bw >= img_w * 0.5 and max_row < 0.06:
+        return False
+
+    ##debug
+    print(
+        f'BOX {box}: ink={ink_ratio:.4f} vspan={active_rows / float(bh):.3f}'
+        f'max_row={row_counts.max() / float(bw):.3f}'
+    )
 
     return True
 
