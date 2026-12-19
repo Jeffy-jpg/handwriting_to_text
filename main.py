@@ -24,13 +24,6 @@ class App (ctk.CTk):
                                  fg_color=default_fg, hover_color=default_hover)
         self.ResumeFeed()          
 
-    def ResumeFeed(self):
-        if self.cam is None:
-            return
-        self.PauseFeed()           
-        self.feed_running = True
-        self.UpdateFeed()
-
     def ButtonSwap(self):
         if not self.Capture():
             return
@@ -69,6 +62,7 @@ class App (ctk.CTk):
             print("OCR load failed:", e)
     
     def PredictWorker(self, image):
+        assert self.ocr is not None
         try:
             self.result = ("ok", self.ocr.predict_paragraph(image))
         except Exception as e:
@@ -162,7 +156,7 @@ class App (ctk.CTk):
         size = (int(pil_img.width * scale), int(pil_img.height * scale))
         ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=size)
         self.cam_label.configure(image=ctk_img)
-        self.cam_label.image = ctk_img 
+        self.current_ctk_image.image = ctk_img #type: ignore
 
     def OnClose(self):
         self.PauseFeed()
@@ -179,7 +173,9 @@ class App (ctk.CTk):
         self.feed_running = False
         self.feed_job = None
         self.ocr = None
+        self.ocr: HandwritingOCR | None = None
         self.ocr_error = None
+        self.current_ctk_image = None
 
         self.title("Text Converter")
         self.geometry("1000x800")
