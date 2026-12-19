@@ -71,8 +71,8 @@ def merge_and_suppress_box(boxes: List[Box], img_w: int) -> List[Box]:
                 cur=(
                     min(cur[0], nxt[0]),
                     min(cur[1], nxt[1]),
-                    min(cur[2], nxt[2]),
-                    min(cur[3], nxt[3]),
+                    max(cur[2], nxt[2]),
+                    max(cur[3], nxt[3]),
                 )
             else:
                 merged_all.append(cur)
@@ -121,7 +121,7 @@ def segment_lines_opencv(
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
         cv2.THRESH_BINARY_INV,
         blockSize=35,
-        C=18,
+        C=12,
     )
 
     kernel_w = max(25, w // 22)
@@ -144,7 +144,7 @@ def segment_lines_opencv(
 
     if not raw_boxes:
         return [(0, 0, w, h)]
-
+    print('DEBUG raw_boxes:', raw_boxes)## debug
     return merge_and_suppress_box(raw_boxes, img_w=w)
 
 def stitch_lines_to_paragraph(lines: Sequence[str]) -> str:
@@ -181,11 +181,12 @@ class HandwritingOCR:
         self.model.to(self.device)
         self.model.eval()
         self.use_amp = self.device.startswith('cuda')
-        print(f'[HandwritingOCR] device={self.device}, amp={self.use_amp}')##
+        print(f'[HandwritingOCR] device={self.device}, amp={self.use_amp}')## gpu use check
 
     def crop_lines(self, pil_image: Image.Image) -> Tuple[List[Box], List[Image.Image]]:
         boxes = self.line_segmenter(pil_image)
-        print("DEBUG boxes from segmenter:", boxes) ##
+        print("DEBUG boxes from segmenter:", boxes) ## debug
+        self.save_box_overlay(pil_image, boxes, out_path='debug_boxes.png')## debug
         valid_boxes: List[Box] = []
         crops: List[Image.Image] = []
 
@@ -245,3 +246,26 @@ class HandwritingOCR:
     def predict_batch(self, images: Iterable[ImageInput]) -> List[str]:
         return [self.predict_paragraph(img) for img in images]
 
+    ## debug
+    def save_box_overlay(
+        self,
+        pil_image: Image.Image,
+        boxes: Sequence[Box],
+        out_path: str = "debug_boxes.png",
+    ) -> None:
+        arr = np.asarray(pil_image.convert("RGB"), dtype=np.uint8)
+        vis = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR).copy()
+
+        for idx, (x1, y1, x2, y2) in enumerate(boxes, start=1):
+            cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 0, 255), 4)
+            cv2.putText(
+                vis,
+                f"L{idx}",
+                (x1 + 6, max(28, y1 - 10)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                1.1,
+                (0, 0, 255),
+                2,
+            )
+
+        cv2.imwrite(out_path, vis)
