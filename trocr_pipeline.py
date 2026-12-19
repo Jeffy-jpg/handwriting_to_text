@@ -31,7 +31,7 @@ def to_rgb_pil(image: ImageInput) -> Image.Image:
             return Image.fromarray(image).convert('RGB')
         if image.ndim == 3:
             return Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
-        raise TypeError(f'Unsuported 3D array shape: {image.shape}')
+        raise TypeError(f'Unsupported 3D array shape: {image.shape}')
     else:
         raise TypeError(f'Unsupported image type: {type(image)}')
 
@@ -106,6 +106,62 @@ def merge_and_suppress_box(boxes: List[Box], img_w: int) -> List[Box]:
     cleaned.sort(key=lambda b: ((b[1] + b[3]) / 2.0, b[0]))
     return cleaned
 
+def split_merged_line_box(
+        binary: np.ndarray,
+        box: Box,
+        median_h: float,
+        min_line_height: int,
+        img_w: int,
+)-> List[Box]:
+    x1, y1, x2, y2 = box
+    bh = y2 - y1
+    if bh <= max(min_line_height * 2.5, median_h * 1.85):
+        return[box]
+
+    text_x1 = max(x1, int(img_w * 0.11))
+    if x2 - text_x1 < 120:
+        return[box]
+
+    band = binary[y1:y2, text_x1:x2]
+    if band.size == 0:
+        return [box]
+
+    profile = np.count_nonzero(band > 0, axis=1) / float(max(1, band.shape[1]))
+    smooth = cv2.blur(profile.reshape(-1, 1), (1, 15)).ravel()
+
+    guard = max(18, int(median_h * 0.55))
+    valley_thresh = max(0.015, float(np.percentile(smooth, 20)) * 1.2)
+
+    cuts: List[int] = []
+    last_cut = 0
+    i = guard
+    while i < bh - guard:
+        if smooth[i] <= valley_thresh:
+            j = i
+            while j < bh- guard and smooth[j] <= valley_thresh:
+                j += 1
+            best_rel = i + int(np.argmin(smooth[i:j]))
+            if best_rel - last_cut >= min_line_height:
+                cuts.append(best_rel)
+                last_cut = best_rel
+            i = j + guard
+        else:
+            i += 1
+
+    if not cuts:
+        return[box]
+
+    bounds = [0] + cuts +[bh]
+    parts: List[Box] = []
+    pad = 4
+    for a, b in zip(bounds[:-1], bounds[1:]):
+        py1 = max(y1, y1 + a - pad)
+        py2 = min(y2, y1 + b + pad)
+        if (py2 - py1) >= min_line_height:
+            parts.append((x1, py1, x2, py2))
+
+    return parts if len(parts) > 1 else [box]
+
 def is_plausible_line_box(
         binary: np.ndarray,
         box: Box,
@@ -113,6 +169,7 @@ def is_plausible_line_box(
         min_ink_ratio: float = 0.015,
         min_aspect_ratio: float = 2.0,
         min_vert_span_ratio: float = 0.35,
+        debug: bool = False,
 ) -> bool:
     x1, y1, x2, y2 = box
     bw = x2 - x1
@@ -152,10 +209,11 @@ def is_plausible_line_box(
         return False
 
     ##debug
-    print(
-        f'BOX {box}: ink={ink_ratio:.4f} vspan={active_rows / float(bh):.3f}'
-        f'max_row={row_counts.max() / float(bw):.3f}'
-    )
+    if debug:
+        print(
+            f'BOX {box}: ink= {ink_ratio:.4f} vspan= {active_rows / float(bh):.3f} '
+            f'max_row= {row_counts.max() / float(bw):.3f}'
+        )
 
     return True
 
@@ -165,6 +223,7 @@ def segment_lines_opencv(
     pad_y: int = 4,
     min_line_height: int = 28,
     min_line_width: int = 80,
+    debug: bool = False,
 )-> List[Box]:
     rgb = np.array(pil_image)
     h, w, _ = rgb.shape
@@ -209,7 +268,8 @@ def segment_lines_opencv(
 
     if not raw_boxes:
         return [(0, 0, w, h)]
-    print('DEBUG raw_boxes:', raw_boxes)## debug
+    if debug:
+        print('DEBUG raw_boxes:', raw_boxes)## debug
 
     filtered_raw: List[Box] = []
     hole_edge_x = int(w * 0.11)
@@ -225,7 +285,7 @@ def segment_lines_opencv(
 
     merged = [
         b for b in merge_and_suppress_box(filtered_raw or raw_boxes, img_w=w)
-        if is_plausible_line_box(work, b, img_w=w)
+        if is_plausible_line_box(work, b, img_w=w, debug=debug)
     ]
     if not merged:
         return [(0, 0, w, h)]
@@ -248,7 +308,20 @@ def segment_lines_opencv(
         x2 = min(w - int(w * 0.02), x2 + right_pad)
         trimmed.append((x1, y1, x2, y2))
 
-    return trimmed or [(0, 0, w, h)]
+    heights = sorted(b[3] - b[1] for b in trimmed)
+    median_h = float(heights[len(heights) // 2]) if heights else 120.0
+    split_boxes: List[Box] = []
+    for box in trimmed:
+        split_boxes.extend(
+            split_merged_line_box(
+                work, 
+                box,
+                median_h=median_h,
+                min_line_height=min_line_height,
+                img_w=w,
+            )
+        )
+    return split_boxes or [(0, 0, w, h)]
 
 def stitch_lines_to_paragraph(lines: Sequence[str]) -> str:
     cleaned = [line.strip() for line in lines if line and line.strip()]
@@ -272,12 +345,16 @@ class HandwritingOCR:
         batch_size: int = 8,
         max_new_tokens: int = 128,
         line_segmenter = segment_lines_opencv,
+        debug: bool = False,
+        debug_overlay_path: str = 'debug_boxes.png'
     ) -> None:
         self.model_dir=str(model_dir)
         self.device = device or ('cuda' if torch.cuda.is_available() else 'cpu')
         self.batch_size = batch_size
         self.max_new_tokens = max_new_tokens
         self.line_segmenter = line_segmenter
+        self.debug = debug
+        self.debug_overlay_path = debug_overlay_path
 
         self.processor = TrOCRProcessor.from_pretrained(self.model_dir, backend ='torchvision')
         self.model = VisionEncoderDecoderModel.from_pretrained(self.model_dir)
@@ -287,9 +364,14 @@ class HandwritingOCR:
         print(f'[HandwritingOCR] device={self.device}, amp={self.use_amp}')## gpu use check
 
     def crop_lines(self, pil_image: Image.Image) -> Tuple[List[Box], List[Image.Image]]:
-        boxes = self.line_segmenter(pil_image)
-        print("DEBUG boxes from segmenter:", boxes) ## debug
-        self.save_box_overlay(pil_image, boxes, out_path='debug_boxes.png')## debug
+        if self.line_segmenter is segment_lines_opencv:
+            boxes = self.line_segmenter(pil_image, debug=self.debug)
+        else:
+            boxes = self.line_segmenter(pil_image)
+
+        if self.debug:
+            print("DEBUG boxes from segmenter:", boxes) ## debug
+            self.save_box_overlay(pil_image, boxes, out_path='debug_boxes.png')## debug
         valid_boxes: List[Box] = []
         crops: List[Image.Image] = []
 
@@ -349,7 +431,7 @@ class HandwritingOCR:
     def predict_batch(self, images: Iterable[ImageInput]) -> List[str]:
         return [self.predict_paragraph(img) for img in images]
 
-    ## debug
+    ## debug function
     def save_box_overlay(
         self,
         pil_image: Image.Image,
