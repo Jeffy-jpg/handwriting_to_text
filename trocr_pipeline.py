@@ -126,10 +126,12 @@ def is_plausible_line_box(
     if crop.size == 0:
         return False
 
+    #drop nearly empty boxes
     ink_ratio = float(np.count_nonzero(crop)) / float(crop.size)
     if ink_ratio < min_ink_ratio:
         return False
 
+    #drop very thin horizontal lines
     row_counts = np.count_nonzero(crop > 0, axis=1)
     active_rows = int(np.count_nonzero(row_counts))
     if (active_rows / float(bh)) < min_vert_span_ratio:
@@ -140,6 +142,10 @@ def is_plausible_line_box(
 
     max_row = row_counts.max() / float(bw)
     if bw >= img_w * 0.5 and max_row < 0.06:
+        return False
+
+    mean_active_ink = ink_ratio / max(1e-6, active_rows / float(bh))
+    if bw >= img_w * 0.8 and bh < 110 and mean_active_ink < 0.06:
         return False
 
     ##debug
