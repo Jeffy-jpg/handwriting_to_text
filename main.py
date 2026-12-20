@@ -11,7 +11,7 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = "microsoft/trocr-base-handwritten" #Origin wasn't working on my laptop
+MODEL_DIR = "microsoft/trocr-base-handwritten" #Original wasn't working on my laptop
 
 @st.cache_resource
 def get_ocr_model() -> HandwritingOCR:
@@ -23,7 +23,7 @@ if "extracted_text" not in st.session_state:
 if "last_processed_id" not in st.session_state:
     st.session_state.last_processed_id = None
     st.title = "Handwriting OCR Converter"
-    st.write("Take it photo to be converted to text")
+    st.write("Scan Handwriting or Document to be converted to text")
 
 try:
     with st.spinner("Loading OCR handwiritng Model"):
@@ -38,7 +38,7 @@ selected_image: Image.Image | None = None
 image_id:str | None = None
 
 with tab_cam:
-    cam_photo = st.camera_input("Take a picture of your handwriting")
+    cam_photo = st.camera_input("Capture from camera")
     if cam_photo is not None:
         selected_image = Image.open(cam_photo).convert("RGB")
         image_id = f"cam_{cam_photo.name}_{cam_photo.size}"
@@ -66,21 +66,23 @@ elif selected_image is None:
 st.divider()
 st.subheader("Scanned Text")
 
-edited_text = st.text_area(
-    "Editing your converted text below:",
-    value=st.session_state.extracted_text,
-    height=200,
-    placeholder="Scanned text will be displayed here",
-)
-st.session_state.extracted_text = edited_text
+with st.form("editing_text_form"):
+    edited_text = st.text_area(
+        "Edit your converted text below:", 
+        value = st.session_state.extracted_text,
+        height= 200,
+        placeholder="Scanned text will be displayed here..."
+    )
+    submitted = st.form_submit_button("Confirm", type = "primary")
+    if submitted:
+        st.session_state.extracted_text = edited_text
 
-
-if edited_text.strip():
+if st.session_state.extracted_text.strip():
     st.caption("One-click copy box:")
-    st.code(edited_text, language=None)
+    st.code(st.session_state.extracted_text, language= None)
     st.download_button(
-        label = "Download as .txt",
-        data = edited_text,
+        label= "Download as .txt",
+        data=st.session_state.extracted_text,
         file_name="converted_text.txt",
         mime="text/plain",
     )
