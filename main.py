@@ -14,7 +14,7 @@ from trocr_pipeline import HandwritingOCR
 st.set_page_config(page_title="Handwriting OCR", page_icon="📝", layout="centered")
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = "microsoft/trocr-base-handwritten" #Original wasn't working on my laptop
+MODEL_DIR = "andav/trocr-gnhk-iam-final"
 
 
 #---DOCUMENT SCANNER---
