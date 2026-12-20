@@ -66,21 +66,23 @@ elif selected_image is None:
 st.divider()
 st.subheader("Scanned Text")
 
-edited_text = st.text_area(
-    "Edit your converted text below:",
-    value=st.session_state.extracted_text,
-    height=200,
-    placeholder="Scanned text will be displayed here",
-)
-st.session_state.extracted_text = edited_text
+with st.form("editing_text_form"):
+    edited_text = st.text_area(
+        "Edit your converted text below:", 
+        value = st.session_state.extracted_text,
+        height= 200,
+        placeholder="Scanned text will be displayed here..."
+    )
+    submitted = st.form_submit_button("Confirm", type = "primary")
+    if submitted:
+        st.session_state.extracted_text = edited_text
 
-
-if edited_text.strip():
+if st.session_state.extracted_text.strip():
     st.caption("One-click copy box:")
-    st.code(edited_text, language=None)
+    st.code(st.session_state.extracted_text, language= None)
     st.download_button(
-        label = "Download as .txt",
-        data = edited_text,
+        label= "Download as .txt",
+        data=st.session_state.extracted_text,
         file_name="converted_text.txt",
         mime="text/plain",
     )
