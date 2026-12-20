@@ -165,6 +165,11 @@ if "scanned_image" not in st.session_state:
 
 st.title("Handwriting OCR Converter")
 st.write("Scan Handwriting or Document to be converted to text")
+st.info(
+    "**Disclaimer & Limitations:**  \n"
+    "- **English Only:** This model is trained exclusively on English handwriting and does not work well with other languages.  \n"
+    "- **Not for Official Use:** This OCR doesnt not guarentee 100% accuracy and can misread characters."
+)
 
 try:
     with st.spinner("Loading OCR handwriting Model"):
@@ -176,10 +181,11 @@ except Exception as e:
 tab_cam, tab_upload = st.tabs(["Camera", "Upload Image"])
 
 with tab_cam:
+    stun_url = "stun:" + ".".join(["stun", "l", "google", "com"]) + ":19302"
     ctx = webrtc_streamer(
         key="scanner",
         video_processor_factory=ScannerProcessor,
-        rtc_configuration={"iceServers": [{"urls": ["stun:https://google.com"]} ]},
+        rtc_configuration={"iceServers": [{"urls": [stun_url]}]},
         media_stream_constraints={"video": True, "audio": False},
     )
     st.caption("Line the page up until the green outline appears, then press Capture.")
