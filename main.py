@@ -11,7 +11,7 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = "microsoft/trocr-base-handwritten" #Origin wasn't working on my laptop
+MODEL_DIR = "microsoft/trocr-base-handwritten" #Original wasn't working on my laptop
 
 @st.cache_resource
 def get_ocr_model() -> HandwritingOCR:
@@ -23,7 +23,7 @@ if "extracted_text" not in st.session_state:
 if "last_processed_id" not in st.session_state:
     st.session_state.last_processed_id = None
     st.title = "Handwriting OCR Converter"
-    st.write("Take it photo to be converted to text")
+    st.write("Scan Handwriting or Document to be converted to text")
 
 try:
     with st.spinner("Loading OCR handwiritng Model"):
@@ -38,7 +38,7 @@ selected_image: Image.Image | None = None
 image_id:str | None = None
 
 with tab_cam:
-    cam_photo = st.camera_input("Take a picture of your handwriting")
+    cam_photo = st.camera_input("Capture from camera")
     if cam_photo is not None:
         selected_image = Image.open(cam_photo).convert("RGB")
         image_id = f"cam_{cam_photo.name}_{cam_photo.size}"
@@ -67,7 +67,7 @@ st.divider()
 st.subheader("Scanned Text")
 
 edited_text = st.text_area(
-    "Editing your converted text below:",
+    "Edit your converted text below:",
     value=st.session_state.extracted_text,
     height=200,
     placeholder="Scanned text will be displayed here",
