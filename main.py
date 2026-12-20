@@ -179,11 +179,12 @@ with tab_cam:
     ctx = webrtc_streamer(
         key="scanner",
         video_processor_factory=ScannerProcessor,
+        rtc_configuration={"iceServers": [{"urls": ["stun:https://google.com"]} ]},
         media_stream_constraints={"video": True, "audio": False},
     )
     st.caption("Line the page up until the green outline appears, then press Capture.")
-    if st.button("Capture", type="primary", disabled=not (ctx.video_processor and ctx.state.playing)):
-        proc = ctx.video_processor
+    if st.button("Capture", type="primary", disabled=not (ctx and ctx.video_processor and ctx.state.playing)):
+        proc: ScannerProcessor = ctx.video_processor #type:ignore
         with proc.lock:
             frame = None if proc.latest_frame is None else proc.latest_frame.copy()
             corners = proc.corners
