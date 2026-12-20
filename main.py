@@ -11,19 +11,21 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = "microsoft/trocr-base-handwritten" #Origin wasn't working on my laptop
+MODEL_DIR = "andav/trocr-gnhk-iam-final"
 
 @st.cache_resource
 def get_ocr_model() -> HandwritingOCR:
     return HandwritingOCR(MODEL_DIR)
+
+st.title = ("Handwriting OCR Converter")
+st.write("Take it photo to be converted to text")
 
 if "extracted_text" not in st.session_state:
     st.session_state.extracted_text = ""
 
 if "last_processed_id" not in st.session_state:
     st.session_state.last_processed_id = None
-    st.title = "Handwriting OCR Converter"
-    st.write("Take it photo to be converted to text")
+    
 
 try:
     with st.spinner("Loading OCR handwiritng Model"):
