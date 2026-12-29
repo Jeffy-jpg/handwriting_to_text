@@ -151,7 +151,7 @@ def run_ocr(scanned):
     with st.spinner("Reading handwriting..."):
         try:
             st.session_state.scanned_image = scanned
-            st.session_state.extracted_text = ocr.predict_paragraph(scanned)
+            st.session_state.extracted_text = ocr.predict_paragraphs(scanned)
             st.success("Conversion Successful!")
         except Exception as e:
             st.error(f"Model error:{e}")
