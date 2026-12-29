@@ -323,19 +323,62 @@ def segment_lines_opencv(
         )
     return split_boxes or [(0, 0, w, h)]
 
-def stitch_lines_to_paragraph(lines: Sequence[str]) -> str:
-    cleaned = [line.strip() for line in lines if line and line.strip()]
+def median_vert_gap(boxes: Sequence[Box]) -> float:
+    if len(boxes) < 2:
+        return 0
+    gaps = [
+        max(0, nxt[1] - cur[3])
+        for cur, nxt in zip (boxes[:-1], boxes[1:])
+        if nxt[1] >= cur[3] - 4
+    ]
+    return float(np.median(gaps)) if gaps else 0.0
+
+def is_para_break(prev_box: Box, curr_box: Box, median_gap: float, median_h: float) -> bool:
+    gap = curr_box[1] - prev_box[3]
+    if median_gap > 0:
+        return gap > max(median_gap * 1.65, median_h * 0.55)
+    return gap > median_h *0.75 
+
+def stitch_line_preds(
+        line_preds: Sequence[str],
+        *,
+        preserve_hyphens: bool = True,
+        line_joiner: str = ' ',
+        para_joiner: str = '\n\n'
+) -> str:
+    cleaned = [(line.box, line.text.strip()) for line in line_preds if line.text and line.text.strip()]
     if not cleaned:
         return ''
 
-    paragraph_parts: List[str] = []
-    for line in cleaned:
-        if paragraph_parts and paragraph_parts[-1].endswith('-') and not paragraph_parts[-1].endswith('--'):
-            paragraph_parts[-1] = paragraph_parts[-1][:-1] + line
-        else:
-            paragraph_parts.append(line)
+    boxes = [b for b, _ in cleaned]
+    heights = sorted(max(1, b[3] - b[1]) for b in boxes)
+    median_h = float(heights[len(heights) // 2])
+    median_gap = median_vert_gap(boxes)
 
-    return ' '.join(paragraph_parts)
+    paragraphs: List[List[str]] = [[cleaned[0][1]]]
+    for(prev_box, _), (curr_box, text) in zip(cleaned[:-1], cleaned[1:]):
+        if is_para_break(prev_box, curr_box, median_gap, median_h):
+            paragraphs.append([text])
+        else:
+            paragraphs[-1].append(text)
+
+    rendered_para: List[str] = []
+    for para_lines in paragraphs:
+        parts: List[str] = []
+        for line in para_lines:
+            if (
+                not preserve_hyphens
+                and parts
+                and parts[-1].endswith('-')
+                and not parts[-1].endswith('--')
+                and line[:1].islower()
+            ):
+                parts[-1] = parts[-1][:-1] + line
+            else:
+                parts.append(line)
+        rendered_para.append(line_joiner.join(parts))
+
+    return para_joiner.join(rendered_para)
 
 class HandwritingOCR:
     def __init__(
@@ -424,12 +467,22 @@ class HandwritingOCR:
         texts = self.recognize_crops(crops)
         return [LinePrediction(box=box, text=text) for box, text in zip(boxes, texts)]
 
-    def predict_paragraph(self, image: ImageInput) -> str:
+    def predict_paragraphs(
+            self,
+            image: ImageInput,
+            *,
+            preserve_hyphens: bool = True,
+            paragraph_joiner: str = '\n\n'
+    ) -> str:
         line_preds = self.predict_lines(image)
-        return stitch_lines_to_paragraph([lp.text for lp in line_preds])
+        return stitch_line_preds(
+            line_preds,
+            preserve_hyphens=preserve_hyphens,
+            para_joiner=paragraph_joiner,
+        )
 
     def predict_batch(self, images: Iterable[ImageInput]) -> List[str]:
-        return [self.predict_paragraph(img) for img in images]
+        return [self.predict_paragraphs(img) for img in images]
 
     ## debug function
     def save_box_overlay(
